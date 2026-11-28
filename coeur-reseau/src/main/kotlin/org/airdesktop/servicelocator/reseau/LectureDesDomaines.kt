@@ -98,6 +98,11 @@ object LectureDesDomaines {
             // parlé à cette racine. Une valeur d'une autre forme se lit comme absente — jamais un plantage.
             paire = EtatDeLaPaire.depuisMot(objet.opt("paire") as? String),
             voie = VoieDuMembre.depuisMot(objet.opt("voie") as? String),
+            // Une liste de chaînes (0.30.0, décision 57) : absente pour qui ne publie rien. D'une autre forme, ou un
+            // élément qui n'est pas une chaîne non vide : on laisse ce qui ne se lit pas, jamais toute la liste.
+            locateurs = (objet.opt("locateurs") as? JSONArray)?.let { l ->
+                (0 until l.length()).mapNotNull { (l.opt(it) as? String)?.takeIf(String::isNotEmpty) }
+            }.orEmpty(),
         )
     }
 

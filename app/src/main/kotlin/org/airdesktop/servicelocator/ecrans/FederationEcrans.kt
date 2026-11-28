@@ -104,7 +104,21 @@ internal object TextesFederation {
     const val declarerSecond = "Déclarer…"
     const val confierUnDomaine = "Confier un domaine…"
     const val fixe =
-        "L'identifiant et l'adresse sont ceux que la machine a présentés à l'inscription : l'annuaire ne les laisse pas modifier. Changer de machine ou d'adresse, c'est retirer l'annuaire puis en déclarer un nouveau ; entre-temps, ses domaines reviennent aux racines."
+        "L'identifiant et l'adresse déclarée sont ceux que la machine a présentés à l'inscription : l'annuaire ne les laisse pas modifier. Mais chaque membre publie lui-même aux racines les adresses où il se joint (--locator), et les republie quand elles changent : un changement de préfixe se suit sans rien retirer. L'adresse déclarée ne sert que pour un membre qui n'en publie aucune. Changer de machine, c'est retirer l'annuaire puis en déclarer un nouveau ; entre-temps, ses domaines reviennent aux racines."
+
+    // Où un membre se joint, et ce qu'il reste de l'adresse déclarée (décisions 57 et 81) — à la lettre ceux du Mac.
+    const val seJoint = "Se joint à"
+    const val aucuneAdressePubliee = "aucune adresse publiée : l'adresse déclarée à l'inscription sert"
+    const val adresseDeclaree = "Adresse déclarée à l'inscription"
+    const val declareeNeSertPlus = "ne sert plus : le membre publie ses adresses"
+    const val declareeParmiLesPubliees = "figure aussi parmi les adresses publiées"
+
+    /** Ce qu'on dit de l'adresse déclarée d'un membre : qu'elle sert seule, qu'elle ne sert plus, ou qu'elle est publiée aussi. */
+    fun adresseDeclareeDite(membre: Inscription): String = when {
+        membre.locateurs.isEmpty() -> aucuneAdressePubliee
+        membre.adresseDeclareeSert -> declareeParmiLesPubliees
+        else -> declareeNeSertPlus
+    }
 
     const val declarationEnAttente = "Déclaration en attente de présentation"
     const val code = "Code"
@@ -373,9 +387,18 @@ private fun TuileDeLAnnuaire(
         titulaire.membre?.let { membre ->
             LigneAGeste(TextesFederation.identifiant, geste = { BoutonCopier(membre.texte) }) { TexteFixe(membre.texte) }
         }
-        LigneAGeste(TextesFederation.adresse, geste = { BoutonCopier(titulaire.adresse) }) {
-            AdresseEtVoie(titulaire, tuile.etat != null)
-            EtatDeLaPaireDuMembre(titulaire)
+        // Où il se joint maintenant, d'abord ; l'adresse déclarée ensuite, nommée comme telle — elle ment après un
+        // changement de préfixe, ses locateurs non.
+        val accepte = tuile.etat != null
+        if (accepte) {
+            LigneAGeste(TextesFederation.seJoint, geste = { BoutonCopier(titulaire.ouLeJoindre.joinToString("\n")) }) {
+                AdressesDuMembre(titulaire)
+                EtatDeLaPaireDuMembre(titulaire)
+            }
+        }
+        LigneAGeste(TextesFederation.adresseDeclaree, geste = { BoutonCopier(titulaire.adresse) }) {
+            AdresseDeclaree(titulaire, accepte)
+            if (!accepte) EtatDeLaPaireDuMembre(titulaire)
         }
         LigneAGeste(
             TextesFederation.secondMembre,
@@ -392,7 +415,13 @@ private fun TuileDeLAnnuaire(
                     BadgeDeLEtat(second)
                 }
                 if (second.membre != null) {
-                    AdresseEtVoie(second, second.etat == EtatDInscription.Acceptee, secondaire = true)
+                    val accepte = second.etat == EtatDInscription.Acceptee
+                    if (accepte) AdressesDuMembre(second, secondaire = true)
+                    Text(
+                        "${TextesFederation.adresseDeclaree} :", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    AdresseDeclaree(second, accepte, secondaire = true)
                     EtatDeLaPaireDuMembre(second)
                 }
             }
@@ -420,22 +449,43 @@ private fun TuileDeDeclaration(declaration: Inscription) {
 }
 
 /**
- * L'adresse d'un membre, et à côté, sa voie vers la racine qui répond — « — » quand elle n'en dit rien. Un membre qui
- * n'est pas accepté n'a pas de voie : on ne la montre pas. La voie est un mot, pas une pastille : elle prend la teinte
- * lisible.
+ * Où un membre se joint maintenant : ses locateurs publiés, un par ligne, et à côté du premier sa voie vers la racine qui
+ * répond — « — » quand elle n'en dit rien ; sans locateur, l'adresse déclarée, et on le dit. La voie est un mot, pas une
+ * pastille : elle prend la teinte lisible.
+ *
+ * **LA RÈGLE DES RACINES, PAS UNE AUTRE** (décision 81) : c'est ce que rend `asl where <n-…> asl-directory`, lu ici dans
+ * `GET /v1/annuaires` que la page lit déjà — aucune requête de plus.
  */
 @Composable
-private fun AdresseEtVoie(membre: Inscription, avecVoie: Boolean, secondaire: Boolean = false) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f, fill = false)) { TexteFixe(membre.adresse, secondaire) }
-        if (avecVoie) {
-            val couleur = when (membre.voie) {
-                VoieDuMembre.Ouverte -> Couleurs.Texte.joignable
-                VoieDuMembre.Tombee -> Couleurs.Texte.attention
-                VoieDuMembre.Inconnue, null -> MaterialTheme.colorScheme.onSurfaceVariant
+private fun AdressesDuMembre(membre: Inscription, secondaire: Boolean = false) {
+    membre.ouLeJoindre.forEachIndexed { rang, adresse ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f, fill = false)) { TexteFixe(adresse, secondaire) }
+            if (rang == 0) {
+                val couleur = when (membre.voie) {
+                    VoieDuMembre.Ouverte -> Couleurs.Texte.joignable
+                    VoieDuMembre.Tombee -> Couleurs.Texte.attention
+                    VoieDuMembre.Inconnue, null -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Text(TextesFederation.voie(membre.voie), style = MaterialTheme.typography.labelMedium, color = couleur)
             }
-            Text(TextesFederation.voie(membre.voie), style = MaterialTheme.typography.labelMedium, color = couleur)
         }
+    }
+    if (membre.locateurs.isEmpty()) {
+        Text(TextesFederation.aucuneAdressePubliee, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * L'adresse déclarée à l'inscription, et ce qu'il en reste : en retrait quand elle ne sert plus, avec la mention qui dit
+ * pourquoi — en gris, et non en alerte : ce n'est pas une panne, c'est le membre qui fait ce qu'on attend de lui. Sans
+ * locateur, « elle sert » se dit déjà sous « Se joint à ».
+ */
+@Composable
+private fun AdresseDeclaree(membre: Inscription, accepte: Boolean, secondaire: Boolean = false) {
+    TexteFixe(membre.adresse, secondaire || !membre.adresseDeclareeSert)
+    if (accepte && membre.locateurs.isNotEmpty()) {
+        Text(TextesFederation.adresseDeclareeDite(membre), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

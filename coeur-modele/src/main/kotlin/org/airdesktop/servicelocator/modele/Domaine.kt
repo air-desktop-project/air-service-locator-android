@@ -146,9 +146,31 @@ data class Inscription(
     val paire: EtatDeLaPaire? = null,
     /** Sa voie de fédération vers la racine qui répond (décision 86) ; `null` si elle n'en a rien vu depuis son démarrage. */
     val voie: VoieDuMembre? = null,
+    /**
+     * Les adresses que ce membre publie lui-même aux racines (`locateurs`, décision 57 ; `--locator`), et qu'il
+     * republie quand les siennes changent ; vide s'il n'en publie aucune.
+     *
+     * **C'EST LÀ QU'IL SE JOINT, PAS À L'ADRESSE DÉCLARÉE.** Celle-ci est figée à l'inscription : qu'un préfixe IPv6
+     * change, et elle ne mène plus nulle part, alors que les locateurs ont suivi. Les racines n'en font qu'un repli,
+     * pour qui ne publie rien (décision 81) — c'est ce que rend `asl where <n-…> asl-directory`. La voie appareil n'a
+     * pas ce chemin (décision 86), mais `GET /v1/annuaires` porte les mêmes locateurs, membre par membre.
+     */
+    val locateurs: List<String> = emptyList(),
 ) {
     /** Le titulaire — celui que l'on nomme pour retirer l'annuaire, lui confier un domaine, lui ajouter un second. */
     val estTitulaire: Boolean get() = membre != null && membre == annuaire
+
+    /**
+     * Où joindre ce membre maintenant, dans l'ordre où les racines le rendent : ses locateurs publiés, sinon l'adresse
+     * déclarée — la règle des racines (décision 81), ni plus, ni moins.
+     */
+    val ouLeJoindre: List<String> get() = locateurs.ifEmpty { listOf(adresse) }
+
+    /**
+     * L'adresse déclarée sert-elle encore ? Oui si le membre ne publie rien, ou si elle figure parmi ce qu'il publie. Une
+     * adresse s'écrit en hexadécimal sans casse imposée : on compare sans elle.
+     */
+    val adresseDeclareeSert: Boolean get() = locateurs.isEmpty() || locateurs.any { it.equals(adresse, ignoreCase = true) }
 }
 
 /** Le code d'inscription à taper sur la machine (`asl-server --register <code>`) : dix symboles, vingt-quatre heures. */

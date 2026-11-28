@@ -159,4 +159,43 @@ class LectureDesDomainesEssais {
             assertNull(lues[i].voie)
         }
     }
+
+    /**
+     * Le cas du 11/2026 : le préfixe est passé de `2a01:cb19:d27:2f00::/64` à `2a01:cb19:aa5:9600::/64`. L'adresse
+     * déclarée est morte, les locateurs ont suivi (décisions 57 et 81) : c'est eux qu'on joint d'abord.
+     */
+    @Test
+    fun lesLocateursPassentDevantLAdresseDeclaree() {
+        val corps = """[{"membre":"$n","annuaire":"$n","etat":"acceptée","adresse":"[2a01:cb19:d27:2f00:3ac9:86ff:fe47:9d54]:6630",""" +
+            """"locateurs":["[2a01:cb19:aa5:9600:3ac9:86ff:fe47:9d54]:6630"],"voie":"ouverte"},""" +
+            """{"membre":"$n2","annuaire":"$n","etat":"acceptée","adresse":"192.0.2.2:6630"}]"""
+        val (titulaire, second) = LectureDesDomaines.inscriptions(corps)
+        assertEquals(listOf("[2a01:cb19:aa5:9600:3ac9:86ff:fe47:9d54]:6630"), titulaire.ouLeJoindre)
+        assertEquals("[2a01:cb19:d27:2f00:3ac9:86ff:fe47:9d54]:6630", titulaire.adresse)
+        assertFalse(titulaire.adresseDeclareeSert)
+        // Sans locateur, l'adresse déclarée sert : la règle des racines.
+        assertTrue(second.locateurs.isEmpty())
+        assertEquals(listOf("192.0.2.2:6630"), second.ouLeJoindre)
+        assertTrue(second.adresseDeclareeSert)
+    }
+
+    /** Une adresse déclarée encore publiée sert toujours — la casse de l'hexadécimal n'y change rien. */
+    @Test
+    fun uneAdresseDeclareeEncorePublieeSert() {
+        val corps = """[{"membre":"$n","annuaire":"$n","etat":"acceptée","adresse":"[2001:db8::a]:6630","locateurs":["[2001:DB8::A]:6630","192.0.2.7:6630"]}]"""
+        val lue = LectureDesDomaines.inscriptions(corps).single()
+        assertTrue(lue.adresseDeclareeSert)
+        assertEquals(listOf("[2001:DB8::A]:6630", "192.0.2.7:6630"), lue.ouLeJoindre)
+    }
+
+    /** Une liste d'une autre forme, ou un élément qui n'est pas une chaîne : on garde ce qui se lit, et la ligne reste. */
+    @Test
+    fun desLocateursMalFormesSeLisentSansCasser() {
+        val corps = """[{"membre":"$n","annuaire":"$n","etat":"acceptée","adresse":"a:1","locateurs":"[2001:db8::1]:6630"},""" +
+            """{"membre":"$n2","annuaire":"$n","etat":"acceptée","adresse":"a:2","locateurs":[1,"",null,"[2001:db8::2]:6630"]}]"""
+        val lues = LectureDesDomaines.inscriptions(corps)
+        assertEquals(2, lues.size)
+        assertTrue(lues[0].locateurs.isEmpty())
+        assertEquals(listOf("[2001:db8::2]:6630"), lues[1].locateurs)
+    }
 }

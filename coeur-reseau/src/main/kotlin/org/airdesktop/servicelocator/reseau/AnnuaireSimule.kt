@@ -556,6 +556,14 @@ class AnnuaireSimule(
         enAttente += presentee.copy(proprietaire = compteLocal?.identifiant)
     }
 
+    /**
+     * Ce que fait la machine de [membre] quand elle publie ses adresses (`--locator`) — et les republie quand son préfixe
+     * IPv6 change. Pour un banc : l'adresse déclarée ne bouge pas, les locateurs suivent.
+     */
+    suspend fun publier(membre: Identifiant, locateurs: List<String>) = verrou.withLock {
+        mesInscriptions.replaceAll { if (it.membre == membre) it.copy(locateurs = locateurs) else it }
+    }
+
     /** Fait de ce banc un administrateur des racines — pour un essai de l'écran d'administration. */
     suspend fun administrerLesRacines(oui: Boolean = true) = verrou.withLock { administrateur = oui }
 

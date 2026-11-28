@@ -143,4 +143,20 @@ class DomainesSimulesEssais {
         annuaire.retirerAnnuaire(speedy)
         assertFalse(annuaire.domaines().single().repliAuxRacines)
     }
+
+    /** Le banc republie comme une machine : l'adresse déclarée ne bouge pas, ce qu'on lit ensuite suit les locateurs. */
+    @Test
+    fun unMembreQuiRepublieSesAdressesSeJointAuxNouvelles() = avecCompte { annuaire ->
+        val speedy = Identifiant(Genre.ANNUAIRE, ByteArray(16) { 7 })
+        annuaire.presenter(annuaire.declarerAnnuaire("[2001:db8:1::51]:6630").code, speedy)
+        annuaire.administrerLesRacines()
+        annuaire.decider(speedy, accepte = true)
+        annuaire.publier(speedy, listOf("[2001:db8:1::51]:6630"))
+        assertTrue(annuaire.annuairesLocaux().single().adresseDeclareeSert)
+        annuaire.publier(speedy, listOf("[2001:db8:2::51]:6630"))
+        val relue = annuaire.annuairesLocaux().single()
+        assertEquals("[2001:db8:1::51]:6630", relue.adresse)
+        assertEquals(listOf("[2001:db8:2::51]:6630"), relue.ouLeJoindre)
+        assertFalse(relue.adresseDeclareeSert)
+    }
 }
