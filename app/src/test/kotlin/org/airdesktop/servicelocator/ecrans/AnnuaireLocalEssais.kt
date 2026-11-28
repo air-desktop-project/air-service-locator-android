@@ -214,4 +214,22 @@ class AnnuaireLocalEssais {
         assertTrue(EtatDeLaPaire.SansPeer.malReglee && EtatDeLaPaire.PeerInconnu.malReglee)
         assertFalse(EtatDeLaPaire.Seul.malReglee || EtatDeLaPaire.Reglee.malReglee || EtatDeLaPaire.Inconnu.malReglee)
     }
+
+    /** Ce qu'on dit de l'adresse déclarée — à la lettre, ce que dit le Mac. */
+    @Test
+    fun lAdresseDeclareeSeDitPourCeQuElleEst() {
+        val declaree = "[2a01:cb19:d27:2f00:3ac9:86ff:fe47:9d54]:6630"
+        val sansLocateur = inscription(EtatDInscription.Acceptee, speedy, speedy, declaree)
+        assertEquals("aucune adresse publiée : l'adresse déclarée à l'inscription sert", TextesFederation.adresseDeclareeDite(sansLocateur))
+        assertEquals(listOf(declaree), sansLocateur.ouLeJoindre)
+        val apresLePrefixe = sansLocateur.copy(locateurs = listOf("[2a01:cb19:aa5:9600:3ac9:86ff:fe47:9d54]:6630"))
+        assertEquals("ne sert plus : le membre publie ses adresses", TextesFederation.adresseDeclareeDite(apresLePrefixe))
+        val encorePubliee = sansLocateur.copy(locateurs = listOf(declaree, "192.0.2.7:6630"))
+        assertEquals("figure aussi parmi les adresses publiées", TextesFederation.adresseDeclareeDite(encorePubliee))
+        assertEquals("Adresse déclarée à l'inscription", TextesFederation.adresseDeclaree)
+        assertEquals("Se joint à", TextesFederation.seJoint)
+        // Le texte d'aide ne dit plus qu'un changement d'adresse oblige à retirer l'annuaire.
+        assertFalse(TextesFederation.fixe.contains("Changer de machine ou d'adresse"))
+        assertTrue(TextesFederation.fixe.contains("--locator"))
+    }
 }
