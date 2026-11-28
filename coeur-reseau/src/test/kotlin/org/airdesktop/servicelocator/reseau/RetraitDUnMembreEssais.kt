@@ -50,7 +50,7 @@ class RetraitDUnMembreEssais {
         annuaire.decider(speedy, accepte = true)
         annuaire.presenter(annuaire.declarerSecondMembre(speedy, "[2001:db8::2]:6630").code, helium)
         annuaire.decider(helium, accepte = true)
-        annuaire.confier(annuaire.domaines().single().id, speedy)
+        annuaire.confier(annuaire.domaines().single().id, speedy, repliAuxRacines = false)
         bloc(annuaire)
     }
 

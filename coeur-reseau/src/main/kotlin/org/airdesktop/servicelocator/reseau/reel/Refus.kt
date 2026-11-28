@@ -87,3 +87,29 @@ internal object RetraitDUnMembre {
     /** `null` si c'est fait, le refus sinon. */
     fun verdict(statut: Int): ErreurAnnuaire? = if (statut == 204) null else refusDeStatut(statut)
 }
+
+/**
+ * `PUT /v1/domaines/{d}/hebergeur` ou `DELETE` — confier un domaine à un annuaire local, ou le rendre aux racines
+ * (`protocole.md` §2.2 ; `annuaires.md` §2 ter pour le repli, décision 113).
+ *
+ * # LE CHAMP DU REPLI PART TOUJOURS
+ *
+ * `{"annuaire":"n-…","roots_fallback":true|false}` : **un `PUT` sans `roots_fallback` le retire** (le geste dit tout
+ * l'hébergement). L'écrire même à `false` dit ce que l'appelant a décidé, plutôt que de le laisser se déduire d'une
+ * absence. **L'ordre compte** : le décodeur de l'annuaire (`asl-api`, `Hebergeur::decoder`) lit `annuaire` d'abord,
+ * puis `roots_fallback` — d'où un corps écrit à la main, pas confié à l'ordre d'un `JSONObject`. Les identifiants
+ * canoniques sont de l'ASCII sans guillemet : rien à échapper.
+ *
+ * **Une racine d'avant la 0.52.0 refuse ce corps** (`400` : elle ne lit qu'`annuaire`). Les racines se mettent à jour
+ * ensemble, avant que l'application ne parte (décision 113).
+ *
+ * Tenu à part de [AnnuaireReel], qui charge l'objet JNI : la requête s'éprouve sur la JVM.
+ */
+internal object ConfianceDUnDomaine {
+    /** La méthode, le chemin, et le corps — `null` pour `DELETE`, qui n'en a pas et rend tout aux racines. */
+    fun requete(domaine: Identifiant, annuaire: Identifiant?, repliAuxRacines: Boolean): Triple<String, String, String?> {
+        val chemin = "/v1/domaines/${domaine.texte}/hebergeur"
+        if (annuaire == null) return Triple("DELETE", chemin, null)
+        return Triple("PUT", chemin, """{"annuaire":"${annuaire.texte}","roots_fallback":$repliAuxRacines}""")
+    }
+}

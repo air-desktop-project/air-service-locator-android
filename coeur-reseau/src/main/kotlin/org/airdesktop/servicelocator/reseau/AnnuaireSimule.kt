@@ -88,7 +88,7 @@ class AnnuaireSimule(
     private val alea = SecureRandom()
 
     /** Un domaine du compte : son alias, ce qui l'héberge (`null` : les racines). Supprimé, il sort de la liste. */
-    private data class DomaineRange(val id: Identifiant, var alias: String?, var hebergePar: Identifiant?)
+    private data class DomaineRange(val id: Identifiant, var alias: String?, var hebergePar: Identifiant?, var repli: Boolean = false)
     private val parcDomaines = mutableListOf<DomaineRange>()
     /** Machine → domaine où elle est rangée. Une machine dans un domaine au plus (décision 30). */
     private val rattachements = mutableMapOf<Identifiant, Identifiant>()
@@ -414,6 +414,8 @@ class AnnuaireSimule(
 
     private fun domaineVu(d: DomaineRange, moi: Identifiant) = Domaine(
         id = d.id, proprietaire = moi, alias = d.alias, hebergePar = d.hebergePar,
+        // Rendu seulement pour un domaine confié, comme l'annuaire (décision 113) : il ne vaut que si l'hébergement vaut.
+        repliAuxRacines = d.hebergePar != null && d.repli,
         droits = setOf(Domaine.ADMINISTRER, Domaine.RATTACHER, Domaine.VOIR, Domaine.LOCALISER),
     )
 
@@ -498,7 +500,7 @@ class AnnuaireSimule(
         if (mesInscriptions.none { it.annuaire == annuaire }) throw ErreurAnnuaire.Introuvable
         mesInscriptions.replaceAll { if (it.annuaire == annuaire && it.membre != null) it.copy(etat = EtatDInscription.Retiree, motDeLEtat = "retirée") else it }
         // Ses domaines reviennent aux racines.
-        parcDomaines.filter { it.hebergePar == annuaire }.forEach { it.hebergePar = null }
+        parcDomaines.filter { it.hebergePar == annuaire }.forEach { it.hebergePar = null; it.repli = false }
     }
 
     override suspend fun retirerMembre(annuaire: Identifiant, membre: Identifiant) {
@@ -511,7 +513,7 @@ class AnnuaireSimule(
         }
     }
 
-    override suspend fun confier(domaine: Identifiant, annuaire: Identifiant?) = verrou.withLock {
+    override suspend fun confier(domaine: Identifiant, annuaire: Identifiant?, repliAuxRacines: Boolean) = verrou.withLock {
         moi()
         val d = parcDomaines.firstOrNull { it.id == domaine } ?: throw ErreurAnnuaire.Introuvable
         if (annuaire != null && mesInscriptions.none { it.annuaire == annuaire && it.estTitulaire && it.etat == EtatDInscription.Acceptee }) {
@@ -519,6 +521,8 @@ class AnnuaireSimule(
             throw ErreurAnnuaire.Introuvable
         }
         d.hebergePar = annuaire
+        // Le geste dit tout l'hébergement : le repli est celui qu'on passe, et un retour aux racines l'efface.
+        d.repli = annuaire != null && repliAuxRacines
     }
 
     override suspend fun inscriptionsEnAttente(): List<Inscription>? = verrou.withLock {

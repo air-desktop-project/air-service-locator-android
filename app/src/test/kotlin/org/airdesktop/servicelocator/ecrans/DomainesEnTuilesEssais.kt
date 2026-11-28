@@ -185,6 +185,52 @@ class DomainesEnTuilesEssais {
         )
     }
 
+    // ── Le repli aux racines (0.52.0, décision 113) ──
+
+    private val helium = Identifiant(Genre.ANNUAIRE, ByteArray(16) { 8 })
+
+    @Test
+    fun laLigneDuRepliNeSeMontreQuePourUnDomaineConfie() {
+        assertFalse(repliAMontrer(domaine(moi, *quatre)))
+        assertTrue(repliAMontrer(domaine(moi, *quatre, hebergePar = speedy)))
+    }
+
+    @Test
+    fun changerDAnnuaireGardeLeRepliQueLeDomainePorte() {
+        val confie = Domaine(d, moi, null, speedy, quatre.toSet(), repliAuxRacines = true)
+        val choix = ChoixDHebergement.de(confie)
+        assertTrue(choix.repli)
+        assertFalse(choix.change(confie))
+        // Vers l'autre annuaire : le repli suit, sans qu'on y touche — un `PUT` sans lui le retirerait.
+        val ailleurs = choix.copy(annuaire = helium)
+        assertTrue(ailleurs.change(confie))
+        assertTrue(ailleurs.repli)
+        // Passer par les racines dans la même feuille ne l'oublie pas ; y rester fait partir un `DELETE`.
+        val parLesRacines = choix.copy(annuaire = null)
+        assertFalse(parLesRacines.repliVisible)
+        assertTrue(parLesRacines.change(confie))
+        assertTrue(parLesRacines.copy(annuaire = speedy).repli)
+        assertFalse(parLesRacines.copy(annuaire = speedy).change(confie))
+    }
+
+    @Test
+    fun basculerLeRepliSurLeMemeAnnuaireEstUnChangement() {
+        val confie = Domaine(d, moi, null, speedy, quatre.toSet())
+        val choix = ChoixDHebergement.de(confie)
+        assertFalse(choix.repli)
+        assertTrue(choix.repliVisible)
+        assertTrue(choix.copy(repli = true).change(confie))
+        // Aux racines, le repli n'a pas de sens : le basculer n'est pas un changement.
+        val auxRacines = domaine(moi, *quatre)
+        assertFalse(ChoixDHebergement.de(auxRacines).copy(repli = true).change(auxRacines))
+    }
+
+    @Test
+    fun leRepliDitCeQuIlFaitEtCeQuIlCoute() {
+        assertEquals("Repli aux racines", TextesPageDomaines.repliAuxRacines)
+        assertTrue(TextesPageDomaines.repliExplication.contains("les racines voient les baux du domaine"))
+    }
+
     // ── La fiche machine ──
 
     @Test

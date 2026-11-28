@@ -917,11 +917,9 @@ class AnnuaireReel(
         RetraitDUnMembre.verdict(statut)?.let { throw it }
     }
 
-    override suspend fun confier(domaine: Identifiant, annuaire: Identifiant?) {
-        val chemin = "/v1/domaines/${domaine.texte}/hebergeur"
-        val (statut, _) = surLeFil {
-            if (annuaire != null) requete("PUT", chemin, JSONObject().put("annuaire", annuaire.texte).toString()) else requete("DELETE", chemin)
-        }
+    override suspend fun confier(domaine: Identifiant, annuaire: Identifiant?, repliAuxRacines: Boolean) {
+        val (methode, chemin, corps) = ConfianceDUnDomaine.requete(domaine, annuaire, repliAuxRacines)
+        val (statut, _) = surLeFil { requete(methode, chemin, corps) }
         if (statut != 204) throw refus(statut)
     }
 

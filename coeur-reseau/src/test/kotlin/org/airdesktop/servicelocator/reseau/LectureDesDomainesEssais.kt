@@ -68,6 +68,26 @@ class LectureDesDomainesEssais {
     }
 
     @Test
+    fun leRepliAuxRacinesSeLitAuSeulMotAllowed() {
+        // Ce que `domaine.rs` écrit (0.52.0, décision 113) : juste après `heberge_par`, pour un domaine confié seulement.
+        val corps = """[{"domaine":"$d","proprietaire":"$u","heberge_par":"$n","roots_fallback":"allowed","droits":["voir"]},""" +
+            """{"domaine":"$d","proprietaire":"$u","heberge_par":"$n","droits":["voir"]},""" +
+            """{"domaine":"$d","proprietaire":"$u","heberge_par":"$n","roots_fallback":"denied","droits":["voir"]},""" +
+            """{"domaine":"$d","proprietaire":"$u","heberge_par":"$n","roots_fallback":true,"droits":["voir"]},""" +
+            """{"domaine":"$d","proprietaire":"$u","heberge_par":"$n","roots_fallback":null,"droits":["voir"]}]"""
+        val lus = LectureDesDomaines.domaines(corps)
+        // Aucune forme ne fait sauter l'entrée.
+        assertEquals(5, lus.size)
+        assertTrue(lus[0].repliAuxRacines)
+        // Absent (un annuaire d'avant la 0.52.0, ou le repli non permis), un mot inconnu, une autre forme : pas permis.
+        for (i in 1..4) assertFalse(lus[i].repliAuxRacines)
+        // Le détail le lit aussi.
+        val detail = LectureDesDomaines.detail("""{"domaine":"$d","proprietaire":"$u","heberge_par":"$n","roots_fallback":"allowed","droits":["voir"],"machines":[]}""")!!
+        assertTrue(detail.domaine.repliAuxRacines)
+        assertEquals(n, detail.domaine.hebergePar?.texte)
+    }
+
+    @Test
     fun leDetailEtSesMachines() {
         val corps = """{"domaine":"$d","proprietaire":"$u","heberge_par":"racines","droits":["voir"],"groupes":[],""" +
             """"machines":[{"machine":"$m","proprietaire":"$u","nom":"grenier"},{"machine":"$m","proprietaire":"$u"}]}"""

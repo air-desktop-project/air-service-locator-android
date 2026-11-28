@@ -43,6 +43,16 @@ data class Domaine(
      * domaine ordinaire, et pour tout ce qu'un annuaire plus ancien rend : il n'écrit pas ce champ.
      */
     val racine: Boolean = false,
+    /**
+     * Le **repli aux racines** est permis (serveur 0.52.0, décision 113) — `"roots_fallback":"allowed"` sur son objet.
+     * Quand l'annuaire local qui l'héberge se tait, une machine du domaine tient alors son bail chez les racines, qui
+     * voient ce bail le temps du silence. Un réglage de l'HÉBERGEMENT : il ne vaut que si [hebergePar] est un annuaire
+     * local, et l'annuaire ne l'écrit pas sinon. Faux pour tout ce qu'un annuaire plus ancien rend.
+     *
+     * **Il se renvoie à chaque confiance** : un `PUT /v1/domaines/{d}/hebergeur` qui ne le porte pas le RETIRE (le
+     * geste dit tout l'hébergement). Changer d'annuaire sans le relire d'ici le perdrait en silence.
+     */
+    val repliAuxRacines: Boolean = false,
 ) {
     /** Ce qu'on montre d'abord : l'alias quand il existe, l'identifiant sinon. */
     val affiche: String get() = alias ?: id.texte

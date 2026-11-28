@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -217,6 +218,14 @@ internal object TextesPageDomaines {
      */
     const val rangerChezAutrui = "Qui voit ce domaine verra les services de cette machine ; qui y localise les joindra."
     const val aucunService = "Aucun service."
+
+    /**
+     * Le repli aux racines (serveur 0.52.0, décision 113) : ce qu'il fait, et ce qu'il coûte — les racines voient les
+     * baux du domaine tant que l'annuaire local se tait. Dit à côté de l'interrupteur, pas derrière une aide.
+     */
+    const val repliAuxRacines = "Repli aux racines"
+    const val repliExplication =
+        "Si l'annuaire local se tait, les machines du domaine tiennent leur bail chez les racines, et y reviennent dès qu'il répond. Pendant ce silence, les racines voient les baux du domaine."
 }
 
 // ── Ce que la page montre et permet, en fonctions pures ──────────────────────
@@ -285,6 +294,30 @@ internal fun avertissementDeRangement(domaine: Domaine?, moi: Identifiant?): Str
 internal fun machinesARanger(miennes: List<Machine>, detail: DetailDuDomaine): List<Machine> =
     miennes.filter { m -> detail.machines.none { it.machine == m.id } }
 
+/**
+ * Ce que la feuille « Qui sert … ? » a choisi : l'hébergeur, et le repli aux racines (décision 113).
+ *
+ * **LE REPLI PART DE CE QUE LE DOMAINE PORTE** ([de]) : un `PUT /v1/domaines/{d}/hebergeur` sans lui le retire, et
+ * passer d'un annuaire à l'autre ne doit pas l'effacer en silence. Choisir les racines ne l'oublie pas non plus : qui
+ * revient sur un annuaire dans la même feuille retrouve l'interrupteur tel qu'il l'avait laissé ; c'est [annuaire]
+ * nul qui fait partir un `DELETE`, où il n'y a plus rien à replier.
+ */
+internal data class ChoixDHebergement(val annuaire: Identifiant?, val repli: Boolean) {
+    /** L'interrupteur ne se montre que pour un annuaire local : le repli est un réglage de l'hébergement. */
+    val repliVisible: Boolean get() = annuaire != null
+
+    /** Il y a quelque chose à enregistrer : un autre hébergeur, ou le même annuaire avec un autre repli. */
+    fun change(domaine: Domaine): Boolean =
+        annuaire != domaine.hebergePar || (annuaire != null && repli != domaine.repliAuxRacines)
+
+    companion object {
+        fun de(domaine: Domaine) = ChoixDHebergement(domaine.hebergePar, domaine.repliAuxRacines)
+    }
+}
+
+/** La ligne du repli : seulement pour un domaine confié à un annuaire local. */
+internal fun repliAMontrer(domaine: Domaine): Boolean = domaine.hebergePar != null
+
 /** À qui confier un domaine : les annuaires locaux acceptés dont je suis titulaire. */
 internal fun titulairesAcceptes(locaux: List<Inscription>): List<Inscription> =
     locaux.filter { it.estTitulaire && it.etat == EtatDInscription.Acceptee && it.annuaire != null }
@@ -348,20 +381,24 @@ private fun FeuilleDuDomaine(feuille: FeuilleDomaine, onFermer: () -> Unit, apre
             // Les annuaires à qui confier ne se lisent qu'à l'ouverture : la liste n'a pas à les demander pour rien.
             val locaux = rememberChargement { session.annuaire.annuairesLocaux() }
             val titulaires = titulairesAcceptes(locaux.valeur.orEmpty())
-            var choisi by remember { mutableStateOf(domaine.hebergePar) }
+            var choix by remember { mutableStateOf(ChoixDHebergement.de(domaine)) }
             FeuilleDeSaisie(
                 titre = TextesPageDomaines.hebergementTitre(domaine.affiche), explication = TextesPageDomaines.hebergementExplication,
-                action = TextesPageDomaines.enregistrer, actionPermise = choisi != domaine.hebergePar, enCours = geste.enCours,
+                action = TextesPageDomaines.enregistrer, actionPermise = choix.change(domaine), enCours = geste.enCours,
                 erreur = geste.erreur ?: locaux.erreur, onFermer = onFermer,
-                valider = { geste.faire { session.annuaire.confier(domaine.id, choisi) } },
+                valider = { geste.faire { session.annuaire.confier(domaine.id, choix.annuaire, choix.repli) } },
             ) {
-                Choix(TextesPageDomaines.lesRacines, choisi == null) { choisi = null }
+                Choix(TextesPageDomaines.lesRacines, choix.annuaire == null) { choix = choix.copy(annuaire = null) }
                 titulaires.forEach { local ->
                     val n = local.annuaire!!
-                    Choix(TextesPageDomaines.optionDAnnuaire(n, local.adresse), choisi == n) { choisi = n }
+                    Choix(TextesPageDomaines.optionDAnnuaire(n, local.adresse), choix.annuaire == n) { choix = choix.copy(annuaire = n) }
                 }
                 // Ce qu'on ne peut pas faire se dit : sans annuaire local accepté, seules les racines servent.
                 if (locaux.valeur != null && titulaires.isEmpty()) TexteAbsent(TextesDomaines.aucunAnnuaire)
+                if (choix.repliVisible) {
+                    HorizontalDivider()
+                    LigneDeRepli(choix.repli, actif = !geste.enCours) { choix = choix.copy(repli = it) }
+                }
             }
         }
         is FeuilleDomaine.Ranger -> {
@@ -413,6 +450,18 @@ private fun BadgeDeRole(domaine: Domaine, moi: Identifiant?) {
     })
 }
 
+/**
+ * L'interrupteur du repli aux racines, et ce qu'il coûte dit dessous. [actif] faux le montre sans le laisser
+ * basculer : qui n'est pas propriétaire voit le réglage, il ne le change pas (c'est un geste d'hébergement).
+ */
+@Composable
+private fun LigneDeRepli(repli: Boolean, actif: Boolean, surBascule: (Boolean) -> Unit) {
+    LigneAGeste(
+        TextesPageDomaines.repliAuxRacines,
+        geste = { Switch(checked = repli, onCheckedChange = surBascule, enabled = actif) },
+    ) { NoteDeTuile(TextesPageDomaines.repliExplication) }
+}
+
 /** Qui sert le domaine, et chacune de ses adresses sur sa ligne. */
 @Composable
 private fun ValeurHebergement(domaine: Domaine, hebergement: Hebergement, locaux: List<Inscription>) {
@@ -435,6 +484,17 @@ fun DomainesEcran(nav: NavController) {
     val racines = session.choix?.racines.orEmpty()
     val moi = session.compte?.identifiant
     var feuille by remember { mutableStateOf<FeuilleDomaine?>(null) }
+    val portee = rememberCoroutineScope()
+    var erreur by remember { mutableStateOf<String?>(null) }
+    var enCours by remember { mutableStateOf(false) }
+
+    // Basculer le repli, c'est re-confier au MÊME annuaire avec l'autre valeur : le geste dit tout l'hébergement.
+    fun basculerLeRepli(domaine: Domaine, repli: Boolean) = portee.launch {
+        enCours = true
+        runCatching { session.annuaire.confier(domaine.id, domaine.hebergePar, repli) }
+            .onSuccess { erreur = null; chargement.recharger() }.onFailure { erreur = it.messageAnnuaire }
+        enCours = false
+    }
 
     Scaffold(
         topBar = { Barre(TextesDomaines.domaines, nav) },
@@ -449,7 +509,7 @@ fun DomainesEcran(nav: NavController) {
         // Le bas de la liste laisse passer le bouton flottant.
         LazyColumn(Modifier.fillMaxSize().padding(marges), contentPadding = PaddingValues(bottom = 96.dp)) {
             item { Aide(TextesPageDomaines.introduction) }
-            item { Erreur(chargement.erreur) }
+            item { Erreur(chargement.erreur ?: erreur) }
             if (chargement.valeur?.isEmpty() == true) item { EtatVide(TextesPageDomaines.aucunDomaine, TextesPageDomaines.aucunDomaineAide) }
             items(chargement.valeur.orEmpty(), key = { it.id.texte }) { domaine ->
                 val gestes = GestesDuDomaine.de(domaine, moi)
@@ -465,6 +525,9 @@ fun DomainesEcran(nav: NavController) {
                         TextesPageDomaines.hebergePar,
                         geste = if (gestes.changerHebergeur) ({ BoutonDeGeste(TextesPageDomaines.changer) { feuille = FeuilleDomaine.Hebergeur(domaine) } }) else null,
                     ) { ValeurHebergement(domaine, Hebergement.de(domaine, racines, locaux.valeur.orEmpty()), locaux.valeur.orEmpty()) }
+                    if (repliAMontrer(domaine)) {
+                        LigneDeRepli(domaine.repliAuxRacines, actif = gestes.changerHebergeur && !enCours) { basculerLeRepli(domaine, it) }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                         if (gestes.renommer) BoutonDeGeste(TextesPageDomaines.renommer) { feuille = FeuilleDomaine.Nom(domaine) }
                         Button(onClick = { nav.navigate(Routes.domaine(domaine.id)) }) { Text(TextesPageDomaines.ouvrir) }
@@ -532,6 +595,12 @@ fun DomaineEcran(nav: NavController, id: Identifiant) {
                         TextesPageDomaines.hebergePar,
                         geste = if (gestes.changerHebergeur) ({ BoutonDeGeste(TextesPageDomaines.changer) { feuille = FeuilleDomaine.Hebergeur(domaine) } }) else null,
                     ) { ValeurHebergement(domaine, Hebergement.de(domaine, session.choix?.racines.orEmpty(), locaux.valeur.orEmpty()), locaux.valeur.orEmpty()) }
+                    if (repliAMontrer(domaine)) {
+                        // Le même annuaire, l'autre valeur : le geste dit tout l'hébergement (décision 113).
+                        LigneDeRepli(domaine.repliAuxRacines, actif = gestes.changerHebergeur && !enCours) { repli ->
+                            agir({ session.annuaire.confier(domaine.id, domaine.hebergePar, repli) })
+                        }
+                    }
                     LigneAGeste(TextesPageDomaines.mesDroits) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             domaine.droits.forEach { Badge(it, Couleurs.accent) }
