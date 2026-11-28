@@ -334,8 +334,17 @@ interface Annuaire {
      * administrateur des racines aussi ; [ErreurAnnuaire.Introuvable] pour tout le reste.
      */
     suspend fun retirerMembre(annuaire: Identifiant, membre: Identifiant)
-    /** `PUT /v1/domaines/{d}/hebergeur`, `DELETE` avec `null` — confie mon domaine à mon annuaire accepté, ou le rend aux racines. */
-    suspend fun confier(domaine: Identifiant, annuaire: Identifiant?)
+    /**
+     * `PUT /v1/domaines/{d}/hebergeur`, `DELETE` avec `null` — confie mon domaine à mon annuaire accepté, ou le rend aux
+     * racines.
+     *
+     * [repliAuxRacines] (serveur 0.52.0, décision 113) : quand l'annuaire local se tait, les machines du domaine
+     * tiennent leur bail chez les racines. **Pas de valeur par défaut, exprès** : un `PUT` qui ne le porte pas le
+     * retire, et un appelant qui l'oublierait le retirerait sans le savoir. Qui change d'annuaire passe la valeur
+     * actuelle ([Domaine.repliAuxRacines]) ; qui bascule l'interrupteur, la nouvelle. Ignoré avec `null` : rendu aux
+     * racines, il n'y a plus rien à replier.
+     */
+    suspend fun confier(domaine: Identifiant, annuaire: Identifiant?, repliAuxRacines: Boolean)
 
     /**
      * `GET /v1/inscriptions` — celles qui attendent un administrateur des racines. **`null` pour qui n'en est pas un**

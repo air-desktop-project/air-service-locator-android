@@ -70,6 +70,9 @@ object LectureDesDomaines {
             // Une chaîne, sur R seul (0.39.0). Absente, d'une autre forme, ou un mot qu'on ne connaît pas : un domaine
             // ordinaire — on ne retire un geste que sur ce qu'on sait.
             racine = objet.opt("sorte") as? String == "racine",
+            // Une chaîne aussi (0.52.0, décision 113), et le seul mot « allowed » la permet : absente, d'une autre forme
+            // ou d'un mot qu'on ne connaît pas, le repli n'est pas permis — c'est ce que l'annuaire applique alors.
+            repliAuxRacines = objet.opt("roots_fallback") as? String == "allowed",
         )
     }
 

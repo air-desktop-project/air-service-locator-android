@@ -7,6 +7,7 @@ import org.airdesktop.servicelocator.modele.EtatDInscription
 import org.airdesktop.servicelocator.modele.Genre
 import org.airdesktop.servicelocator.modele.Identifiant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -76,14 +77,14 @@ class DomainesSimulesEssais {
         assertNull(annuaire.inscriptionsEnAttente())
         val d = annuaire.domaines().single().id
         // Tant qu'il n'est pas accepté, on ne lui confie rien.
-        assertThrows(ErreurAnnuaire.Introuvable::class.java) { runBlocking { annuaire.confier(d, speedy) } }
+        assertThrows(ErreurAnnuaire.Introuvable::class.java) { runBlocking { annuaire.confier(d, speedy, repliAuxRacines = false) } }
 
         annuaire.administrerLesRacines()
         assertEquals(listOf(speedy), annuaire.inscriptionsEnAttente()!!.map { it.membre })
         annuaire.decider(speedy, accepte = true)
         assertTrue(annuaire.annuairesLocaux().single().estTitulaire)
         assertTrue(annuaire.inscriptionsEnAttente()!!.isEmpty())
-        annuaire.confier(d, speedy)
+        annuaire.confier(d, speedy, repliAuxRacines = false)
         assertEquals(speedy, annuaire.domaines().single().hebergePar)
 
         // La paire : un second, puis plus de place.
@@ -106,5 +107,40 @@ class DomainesSimulesEssais {
         annuaire.decider(membre, accepte = false)
         assertEquals(EtatDInscription.Refusee, annuaire.annuairesLocaux().single().etat)
         assertThrows(ErreurAnnuaire.InscriptionTranchee::class.java) { runBlocking { annuaire.decider(membre, accepte = true) } }
+    }
+
+    /** Un banc où speedy, mon annuaire local, est accepté — et le domaine du compte. */
+    private fun avecUnAnnuaireAccepte(bloc: suspend (AnnuaireSimule, Identifiant, Identifiant) -> Unit) = avecCompte { annuaire ->
+        val speedy = Identifiant(Genre.ANNUAIRE, ByteArray(16) { 7 })
+        annuaire.presenter(annuaire.declarerAnnuaire("speedy.air-desktop.org:6630").code, speedy)
+        annuaire.administrerLesRacines()
+        annuaire.decider(speedy, accepte = true)
+        bloc(annuaire, annuaire.domaines().single().id, speedy)
+    }
+
+    @Test
+    fun leRepliAuxRacinesSePoseAvecLaConfianceEtUnPutSansLuiLeRetire() = avecUnAnnuaireAccepte { annuaire, d, speedy ->
+        annuaire.confier(d, speedy, repliAuxRacines = true)
+        assertTrue(annuaire.domaines().single().repliAuxRacines)
+        assertTrue(annuaire.domaine(d).domaine.repliAuxRacines)
+        // Le geste dit tout l'hébergement (décision 113) : re-confier à `false` le retire, comme le `PUT` sans le champ.
+        annuaire.confier(d, speedy, repliAuxRacines = false)
+        assertFalse(annuaire.domaines().single().repliAuxRacines)
+        assertEquals(speedy, annuaire.domaines().single().hebergePar)
+    }
+
+    @Test
+    fun rendreAuxRacinesOuRetirerLAnnuaireEffaceLeRepli() = avecUnAnnuaireAccepte { annuaire, d, speedy ->
+        annuaire.confier(d, speedy, repliAuxRacines = true)
+        // `DELETE` : il n'y a plus rien à replier, même si l'appelant passait `true`.
+        annuaire.confier(d, null, repliAuxRacines = true)
+        assertNull(annuaire.domaines().single().hebergePar)
+        assertFalse(annuaire.domaines().single().repliAuxRacines)
+        // Re-confier ensuite ne le ressuscite pas : c'est la valeur passée qui compte.
+        annuaire.confier(d, speedy, repliAuxRacines = false)
+        assertFalse(annuaire.domaines().single().repliAuxRacines)
+        annuaire.confier(d, speedy, repliAuxRacines = true)
+        annuaire.retirerAnnuaire(speedy)
+        assertFalse(annuaire.domaines().single().repliAuxRacines)
     }
 }

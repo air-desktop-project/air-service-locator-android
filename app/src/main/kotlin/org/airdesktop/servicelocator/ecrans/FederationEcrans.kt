@@ -547,9 +547,11 @@ private fun FeuilleDeConfiance(candidats: List<Domaine>, annuaire: Identifiant, 
         onFermer = onFermer,
         valider = {
             val domaine = choisi ?: return@FeuilleDeSaisie
+            // Le repli que le domaine porte déjà le suit chez cet annuaire : un `PUT` sans lui le retirerait (décision 113).
+            val repli = candidats.firstOrNull { it.id == domaine }?.repliAuxRacines ?: false
             enCours = true
             portee.launch {
-                runCatching { session.annuaire.confier(domaine, annuaire) }
+                runCatching { session.annuaire.confier(domaine, annuaire, repli) }
                     .onSuccess { onConfie(); onFermer() }
                     .onFailure { erreur = it.messageAnnuaire }
                 enCours = false
